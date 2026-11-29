@@ -181,6 +181,8 @@ def unsupported_reason(q: Query, bbox=None) -> str | None:
         return f"unsupported element '{q.element}'"
     if q.reduce not in RANGE_REDUCES:
         return f"unknown summary '{q.reduce}'"
+    if q.element == "pcpn" and q.extra.get("source") == "mrms":
+        return _mrms_reason(q, bbox)
     filtered = q.reduce in ("count", "pct") or q.value is not None
     if filtered:
         if q.op not in ("le", "ge", "lt", "gt") or q.value is None:
@@ -212,6 +214,44 @@ def unsupported_reason(q: Query, bbox=None) -> str | None:
                     f"(you chose {days}). Shorten the range or pick a smaller region.")
     if q.when == "range_normal" and not (q.start and q.end):
         return "Choose a month/day start and end."
+    return None
+
+
+def _mrms_reason(q: Query, bbox) -> str | None:
+    """Rules for the MRMS (radar + gauge) precipitation source: specific dates only, totals / wettest day / day counts."""
+    from . import mrms
+    from .tz import covered
+    if q.when != "range_specific":
+        return "MRMS precipitation works for specific dates only (it has no daily normals)."
+    if q.reduce not in ("sum", "max", "count", "pct"):
+        return "MRMS precipitation supports total, wettest day, and day counts."
+    if q.departure and q.reduce != "sum":
+        return "Departure from normal supports totals only."
+    if q.reduce in ("count", "pct") and (q.op not in ("ge", "le") or q.value is None):
+        return "Choose a rainfall amount for the days to count."
+    if q.departure and q.reduce in ("count", "pct"):
+        return "Departure from normal supports totals only."
+    if not (q.start and q.end):
+        return "Choose a start and end date."
+    if q.end < q.start:
+        return "The end date is before the start date."
+    if q.start < mrms.MRMS_START:
+        return f"MRMS data begins {mrms.MRMS_START:%b} {mrms.MRMS_START.day}, {mrms.MRMS_START.year}; choose later dates or the ACIS gauge grid."
+    if q.end >= dt.date.today():
+        return "MRMS needs the whole day to have ended; choose an end date of yesterday or earlier."
+    days = (q.end - q.start).days + 1
+    if days > mrms.MAX_DAYS:
+        return f"MRMS maps use up to {mrms.MAX_DAYS} days at a time (you chose {days}); shorten the range or use the ACIS gauge grid."
+    if not covered(bbox):
+        return "MRMS maps cover the lower 48 and nearby areas only."
+    w, s, e, n = bbox
+    if (e - w) * (n - s) > mrms.MAX_AREA_SQ_DEG:
+        return "This area is too large for MRMS (about 1 km cells); pick a smaller region or use the ACIS gauge grid."
+    if q.departure:
+        if tuple(q.normal_period) != NORMALS_PERIOD and not allow_live():
+            return f"Daily normals are shipped for {NORMALS_PERIOD[0]}-{NORMALS_PERIOD[1]} only; use that normal period."
+        if presaved_bbox(bbox) is None:
+            return f"Departure from normal uses daily normals that are {OUTSIDE_PRESAVED}."
     return None
 
 
@@ -310,6 +350,7 @@ def metric_from_query(q: Query) -> Metric:
     if q.element == "snow":
         return Metric(name="storm_total_snow", kind="storm", source="nohrsc", element="snow", title=title, style=style).validate()
     normal = "average" if q.when == "range_normal" else ("departure" if q.departure else None)
-    return Metric(name=f"{q.element}_{q.reduce}_{q.when}", kind="period", source="acis_grid1", element=q.element,
+    source = "mrms" if q.element == "pcpn" and q.extra.get("source") == "mrms" else "acis_grid1"
+    return Metric(name=f"{q.element}_{q.reduce}_{q.when}" + ("_mrms" if source == "mrms" else ""), kind="period", source=source, element=q.element,
                   title=title, reduce=q.reduce, normal=normal, style=style,
                   threshold={"op": q.op, "value": q.value} if q.value is not None else None).validate()

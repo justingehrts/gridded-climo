@@ -5,6 +5,8 @@ import datetime as dt
 from dataclasses import dataclass, replace
 from typing import Callable
 
+import numpy as np
+
 from .acis import ACISClient
 from .cache import Cache
 from .config import Settings
@@ -96,6 +98,26 @@ def run_metric(metric: Metric, st: Settings, start=None, end=None, method: str =
             note = (f"Observed snowfall minus the 1991-2020 normal (ACIS daily normals) at {len(points['value'])} stations, interpolated "
                     f"(IDW + {info['smooth_km']:g} km smoothing, up to {info['reach_km']:.0f} km from a station); station days end in the "
                     "morning, so a date's snow is mostly the 24 h before ~7 AM; fetched live from ACIS")
+        elif metric.source == "mrms":
+            if not allow_live:
+                raise RuntimeError("live data access is disabled")
+            from . import mrms
+            from .precomputed import actual_indices, load_normals
+            from .products.period import weighted_reduce
+            from .regions import presaved_bbox
+            eff = (presaved_bbox(tuple(st.bbox)) or st.bbox) if metric.normal == "departure" else st.bbox
+            thr = (metric.threshold["op"], float(metric.threshold["value"])) if metric.threshold else None
+            grid, info = mrms.period_total(eff, s, e, metric.reduce, st.cache_dir, thr, log=log)
+            if metric.normal == "departure":
+                normals, _, ntemplate = load_normals(data_dir, "pcpn", st.normal_period)
+                norm = weighted_reduce(normals[actual_indices(s, e)], np.ones(len(actual_indices(s, e)), "float32"), "sum")
+                grid = grid.with_data(grid.data - mrms.resample_to(ntemplate.with_data(norm), grid))
+            name += f" ({s} to {e}, MRMS)" + (f", vs {st.normal_period[0]}-{st.normal_period[1]} normal" if metric.normal else "")
+            note = (f"NOAA MRMS gauge-corrected radar estimate (Pass 2, ~1 km), summed over local calendar days (midnight to midnight in each "
+                    f"cell's own time zone); {info['files']} files"
+                    + (f"; {info['spikes']} isolated radar {'spike' if info['spikes'] == 1 else 'spikes'} smoothed out" if info["spikes"] else "")
+                    + (f"; departure is measured against the {st.normal_period[0]}-{st.normal_period[1]} ACIS daily normals" if metric.normal else "")
+                    + "; fetched live")
         elif metric.normal == "average":
             grid, info = normal_window_average(metric, st.bbox, (s.month, s.day), (e.month, e.day), st.normal_period, data_dir)
             name += f" ({s:%b %-d}–{e:%b %-d}, {info['years'][0]}-{info['years'][1]} average)"
@@ -128,7 +150,6 @@ def run_metric(metric: Metric, st: Settings, start=None, end=None, method: str =
         note = f"NOHRSC method: {used}"
         label_fmt = lambda v: f'{v:g}"'
         if reports:
-            import numpy as np
             from .iem import fetch_snow_reports
             try:
                 pts = fetch_snow_reports(s, e, st.bbox)

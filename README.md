@@ -65,6 +65,10 @@ from ACIS and live in `gridded_climo/states.json`. The CLI takes `--state TX` fo
 Pre-saved data (grid first/last dates, daily normals, per-station files) only covers the Columbus-centered region (Chicago to Philadelphia, Lexington KY to Lansing MI), so for areas outside it:
 - **Stations** work anywhere in the lower 48 (any threshold, any years): fetched live from ACIS, roughly 10-60 seconds depending on the area.
 - **Date ranges** are fetched live too, capped by area x days so a big state can't exhaust a hosted app (about 100 days for Texas, 400+ for Ohio).
+- **MRMS rainfall (optional)**: the Rain *Totals* and *Vs normal* maps have a **Data** switch, *Gauge grid (ACIS)* or *Radar + gauge (MRMS)*. MRMS is
+  NOAA's gauge-corrected radar estimate (about 1 km, since Oct 2020, public AWS bucket, needs the `eccodes` package). Each cell uses true local calendar days
+  (midnight to midnight in its own time zone, from the shipped zone grid), not 12Z-12Z. Totals, wettest day, day counts and departure from the ACIS
+  1991-2020 normals; up to 92 days at a time (about 15 s per week, 40 s per month on first use, instant when cached). Isolated radar spikes are smoothed out.
 - **Storm-total snowfall** works anywhere (NOHRSC covers the lower 48).
 - **Grid first/last dates and departure/normal-period maps** need the pre-saved files, so they are limited to that region. Ohio and its buffer now fall
   entirely inside the pre-saved area; larger areas are cropped to it.

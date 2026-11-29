@@ -262,6 +262,33 @@ def test_rain_count_days_field():
     assert at.number_input(key="f_rsum_thr").value == 0.01
 
 
+@pytest.mark.parametrize("type_id", ["rsum", "rdep"])
+def test_rain_maps_can_use_mrms(monkeypatch, tmp_path, type_id):
+    import numpy as np
+    from gridded_climo import mrms
+    monkeypatch.setenv("GRIDDED_CLIMO_CACHE", str(tmp_path))
+    monkeypatch.setattr(mrms, "_download", lambda end, session: b"x")
+    monkeypatch.setattr(mrms, "_decode", lambda raw, bbox: (np.full(mrms.template(bbox).data.shape, 0.5, "float32"), 0))
+    at = fresh()
+    pick(at, "Precipitation", type_id)
+    seg(at, "Data").set_value("Radar + gauge (MRMS)").run()
+    end = dt.date.today() - dt.timedelta(days=3)
+    at.date_input(key="f_d1").set_value(end - dt.timedelta(days=4)).run()
+    at.date_input(key="f_d2").set_value(end).run()
+    assert not at.exception and not gen_button(at).disabled
+    title = gen(at)[0]
+    assert "MRMS" in title and ("Departure" in title) == (type_id == "rdep")
+
+
+def test_mrms_range_limits_are_explained():
+    at = fresh()
+    pick(at, "Precipitation", "rsum")
+    seg(at, "Data").set_value("Radar + gauge (MRMS)").run()
+    at.date_input(key="f_d1").set_value(dt.date(2024, 1, 1)).run()
+    at.date_input(key="f_d2").set_value(dt.date(2024, 12, 31)).run()
+    assert gen_button(at).disabled and any("92 days" in str(x.value) for x in list(at.caption) + list(at.markdown) + list(at.error) + list(at.warning))
+
+
 def test_reversed_dates_are_flagged_under_the_field():
     at = fresh()
     pick(at, "Temperature", "tdep")

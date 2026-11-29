@@ -199,8 +199,23 @@ def form_tsum(ctx: Ctx) -> FormResult:
     return r
 
 
+def rain_source(r: FormResult, key: str) -> bool:
+    """Gauge grid (ACIS) or radar + gauge (MRMS) for the rainfall maps; sets extra.source. -> True for MRMS."""
+    pick = st.segmented_control("Data", ["Gauge grid (ACIS)", "Radar + gauge (MRMS)"], default="Gauge grid (ACIS)", required=True, key=key,
+                                width="stretch",
+                                help="ACIS: NRCC's 5 km gauge-based grid, any date back to 1950. MRMS: NOAA's radar estimate corrected with gauges "
+                                     "(about 1 km, since Oct 2020), summed over true local calendar days. Radar sees small, intense storms the gauge "
+                                     "network misses, but it can be off in places.")
+    if pick.startswith("Radar"):
+        r.q["extra"] = {"source": "mrms"}
+        st.caption("Local calendar days (midnight to midnight). Up to 92 days; about 15 s per week, 1 minute per month on first use.")
+        return True
+    return False
+
+
 def form_rsum(ctx: Ctx) -> FormResult:
     r = FormResult()
+    rain_source(r, "f_rsum_src")
     reduce = st.selectbox("Show", list(RAIN_REDUCES), format_func=RAIN_REDUCES.get, key="f_rsum_reduce")
     r.q.update(when="range_specific", element="pcpn", reduce=reduce)
     if reduce in ("count", "pct"):
@@ -237,9 +252,10 @@ def form_tdep(ctx: Ctx) -> FormResult:
 
 def form_rdep(ctx: Ctx) -> FormResult:
     r = FormResult()
+    mrms = rain_source(r, "f_rdep_src")
     r.q.update(when="range_specific", element="pcpn", reduce="sum", departure=True, normal_period=DEFAULT_NORMAL_PERIOD)
     date_range(r, ctx)
-    st.caption("Total minus the 1991–2020 daily normals for the same days.")
+    st.caption("Total minus the 1991–2020 daily normals for the same days." + (" The normals are the ACIS ones; MRMS is the observed side." if mrms else ""))
     return r
 
 

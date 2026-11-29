@@ -15,7 +15,7 @@ OPS = {"le", "lt", "ge", "gt"}
 DIRECTIONS = {"first", "last"}
 STATS = {"mean", "median", "percentile", "min", "max"}  # min/max = earliest/latest date on record
 PERIOD_REDUCES = {"sum", "mean", "max", "min", "count", "pct"}   # count/pct = number / percent of days meeting `threshold`
-SOURCES = {"acis_grid1", "acis_stn", "nohrsc", "astro"}
+SOURCES = {"acis_grid1", "acis_stn", "nohrsc", "astro", "mrms"}
 
 
 class RegistryError(ValueError):

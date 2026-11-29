@@ -71,4 +71,6 @@ def source_note(type_id: str, method: str | None, presaved: bool, source: str | 
         return "Stations vs 1991–2020 normals · fetched live (~20–60 s)"
     if type_id == "sun":
         return "Astronomical · local clock time · instant"
+    if type_id in ("rsum", "rdep") and source == "mrms":
+        return "NOAA MRMS radar + gauge, local days · fetched live (~15 s per week, ~1 min per month)"
     return "ACIS Grid 1 · fetched live (~10–30 s)"
